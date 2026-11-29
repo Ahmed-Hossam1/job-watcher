@@ -7,6 +7,7 @@
 
   "linkedin": {
     "experience_levels": ["2", "3", "4"],
+    "searches_per_run": 12,
     "locations": [
       { "name": "Egypt (On-site/Hybrid)", "geoId": "106155005", "work_types": "1,3" },
       { "name": "Egypt (Remote)", "geoId": "106155005", "work_types": "2" },
