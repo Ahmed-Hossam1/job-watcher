@@ -1,6 +1,16 @@
 # Job Watcher
 
-Checks LinkedIn's public job search every ~15 minutes (GitHub Actions) and sends new matching jobs to Telegram.
+Every ~15 minutes (GitHub Actions + cron-job.org) it collects new frontend jobs and sends them to Telegram.
+
+Sources (each read the way the site allows — public APIs, RSS or public pages):
+- LinkedIn public job search: Egypt on-site/hybrid, Egypt remote, EU remote, worldwide remote
+- Remotive API (max every 6h, as Remotive asks), Remote OK API, We Work Remotely RSS, Himalayas API
+  (only jobs open to Egypt), Jobicy API (anywhere + EMEA) — every source is linked and credited in each message
+- Public Telegram channels: see `telegram_channels` in `config.json`
+
+🇪🇬 jobs in Egypt / open to Egypt are tagged and sent first. Jobs that exclude people in Egypt (US citizens only,
+security clearance, "must reside in the US/UK/Canada") are dropped. Not included: Wuzzuf, Indeed, Bayt — they
+block automated access; use their e-mail job alerts instead.
 
 - `config.json` — keywords, locations, experience levels, title include/exclude rules.
 - `watch.py` — the checker (Python standard library only). `python watch.py --dry-run` prints matches locally.
