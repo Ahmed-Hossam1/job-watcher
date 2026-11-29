@@ -130,18 +130,25 @@ def src_linkedin(cfg):
         params = {"keywords": kw, "geoId": loc["geoId"], "f_TPR": f"r{cfg['posted_within_hours'] * 3600}",
                   "f_E": ",".join(cfg["linkedin"]["experience_levels"]), "sortBy": "DD", "start": 0,
                   "f_WT": loc.get("work_types", "2")}
-        try:
-            page = get(LINKEDIN_SEARCH + urllib.parse.urlencode(params), ua=UA)
-        except urllib.error.HTTPError as e:
-            print(f"! linkedin {loc['name']} / {kw}: {e}")
-            if e.code == 429:
+        page = None
+        for attempt in range(2):  # on 429 wait 30s and try the same search once more
+            try:
+                page = get(LINKEDIN_SEARCH + urllib.parse.urlencode(params), ua=UA)
+                break
+            except urllib.error.HTTPError as e:
+                print(f"! linkedin {loc['name']} / {kw}: {e}")
+                if e.code != 429:
+                    break
                 blocked += 1
-                if blocked >= 2:
-                    break  # stop for this run; the cursor resumes from this search next time
-                time.sleep(15)
-            continue
-        except Exception as e:
-            print(f"! linkedin {loc['name']} / {kw}: {e}")
+                if blocked >= 3:
+                    break
+                time.sleep(30)
+            except Exception as e:  # network error: skip this search
+                print(f"! linkedin {loc['name']} / {kw}: {e}")
+                break
+        if page is None:
+            if blocked >= 3:
+                break  # stop for this run; the cursor resumes from this search next time
             continue
         done = i + 1
         for block in page.split("<li")[1:]:
@@ -154,7 +161,7 @@ def src_linkedin(cfg):
                             text(r'base-search-card__subtitle">(.*?)</h4>', block),
                             text(r'job-search-card__location">(.*?)</span>', block),
                             f"https://www.linkedin.com/jobs/view/{m.group(1)}/", age_minutes(ago), loc["name"]))
-        time.sleep(4)  # gentle pace: fewer 429 "Too Many Requests"
+        time.sleep(6)  # gentle pace: fewer 429 "Too Many Requests"
     state["linkedin_cursor"] = (start + max(done, 1)) % len(pairs)
     if done == 0:
         raise RuntimeError("LinkedIn rate-limited every search this run")
