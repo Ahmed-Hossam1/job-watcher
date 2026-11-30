@@ -117,6 +117,10 @@ def job(source, jid, title, company, location, url, age, details=""):
 
 
 # ----------------------------------------------------------------------------------------------- sources
+class RateLimited(Exception):
+    """The site answered 429 to every request this run: try again next run, not a real failure."""
+
+
 def linkedin_search(cfg, loc, kw):
     """One LinkedIn guest search. Returns (jobs, blocked) — blocked=True when rate-limited (429) twice."""
     params = {"keywords": kw, "geoId": loc["geoId"], "f_TPR": f"r{cfg['posted_within_hours'] * 3600}",
@@ -185,7 +189,7 @@ def src_linkedin(cfg):
         report.append(f"{name} {done}/{count}")
     print(f"linkedin: {', '.join(report)} searches done, blocked={blocks}")
     if not jobs and blocks:
-        raise RuntimeError("LinkedIn rate-limited this run")
+        raise RateLimited("LinkedIn rate-limited every search this run")
     return jobs
 
 
@@ -368,6 +372,9 @@ def main():
             collected += got
             ran.append(f"{name}:{len(got)}")
             state[name] = NOW.isoformat()
+        except RateLimited as e:
+            # expected from time to time: no red run, and the source is retried on the next run
+            print(f"::warning::{e} — will retry next run")
         except Exception as e:
             failed.append(name)
             print(f"! source {name} failed: {e}")
