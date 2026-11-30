@@ -117,55 +117,75 @@ def job(source, jid, title, company, location, url, age, details=""):
 
 
 # ----------------------------------------------------------------------------------------------- sources
-def src_linkedin(cfg):
-    """Round-robin over (location, keyword) searches: a few per run, so LinkedIn does not rate-limit us.
-    With a 24h search window and a run every 15 min, every search still runs several times a day."""
-    state = cfg["_state"]
-    pairs = [(loc, kw) for loc in cfg["linkedin"]["locations"] for kw in cfg["keywords"]]
-    per_run = min(cfg["linkedin"].get("searches_per_run", 12), len(pairs))
-    start = state.get("linkedin_cursor", 0) % len(pairs)
-    jobs, done, blocked = [], 0, 0
-    for i in range(per_run):
-        loc, kw = pairs[(start + i) % len(pairs)]
-        params = {"keywords": kw, "geoId": loc["geoId"], "f_TPR": f"r{cfg['posted_within_hours'] * 3600}",
-                  "f_E": ",".join(cfg["linkedin"]["experience_levels"]), "sortBy": "DD", "start": 0,
-                  "f_WT": loc.get("work_types", "2")}
-        page = None
-        for attempt in range(2):  # on 429 wait 30s and try the same search once more
-            try:
-                page = get(LINKEDIN_SEARCH + urllib.parse.urlencode(params), ua=UA)
-                break
-            except urllib.error.HTTPError as e:
-                print(f"! linkedin {loc['name']} / {kw}: {e}")
-                if e.code != 429:
-                    break
-                blocked += 1
-                if blocked >= 3:
-                    break
+def linkedin_search(cfg, loc, kw):
+    """One LinkedIn guest search. Returns (jobs, blocked) — blocked=True when rate-limited (429) twice."""
+    params = {"keywords": kw, "geoId": loc["geoId"], "f_TPR": f"r{cfg['posted_within_hours'] * 3600}",
+              "f_E": ",".join(cfg["linkedin"]["experience_levels"]), "sortBy": "DD", "start": 0,
+              "f_WT": loc.get("work_types", "2")}
+    page = None
+    for attempt in range(2):  # on 429 wait 30s and try the same search once more
+        try:
+            page = get(LINKEDIN_SEARCH + urllib.parse.urlencode(params), ua=UA)
+            break
+        except urllib.error.HTTPError as e:
+            print(f"! linkedin {loc['name']} / {kw}: {e}")
+            if e.code != 429:
+                return [], False
+            if attempt == 0:
                 time.sleep(30)
-            except Exception as e:  # network error: skip this search
-                print(f"! linkedin {loc['name']} / {kw}: {e}")
-                break
-        if page is None:
-            if blocked >= 3:
-                break  # stop for this run; the cursor resumes from this search next time
+        except Exception as e:  # network error: skip this search
+            print(f"! linkedin {loc['name']} / {kw}: {e}")
+            return [], False
+    if page is None:
+        return [], True
+    jobs = []
+    for block in page.split("<li")[1:]:
+        m = re.search(r"jobPosting:(\d+)", block)
+        if not m:
             continue
-        done = i + 1
-        for block in page.split("<li")[1:]:
-            m = re.search(r"jobPosting:(\d+)", block)
-            if not m:
-                continue
-            ago = re.sub(r"\s+", " ", text(r"<time[^>]*>(.*?)</time>", block))
-            jobs.append(job("LinkedIn", m.group(1),  # bare id: keeps old seen.json entries valid
-                            text(r'base-search-card__title">(.*?)</h3>', block),
-                            text(r'base-search-card__subtitle">(.*?)</h4>', block),
-                            text(r'job-search-card__location">(.*?)</span>', block),
-                            f"https://www.linkedin.com/jobs/view/{m.group(1)}/", age_minutes(ago), loc["name"]))
-        time.sleep(6)  # gentle pace: fewer 429 "Too Many Requests"
-    state["linkedin_cursor"] = (start + max(done, 1)) % len(pairs)
-    if done == 0:
-        raise RuntimeError("LinkedIn rate-limited every search this run")
-    print(f"linkedin: searches {start}..{start + done - 1} of {len(pairs)}, blocked={blocked}")
+        ago = re.sub(r"\s+", " ", text(r"<time[^>]*>(.*?)</time>", block))
+        jobs.append(job("LinkedIn", m.group(1),  # bare id: keeps old seen.json entries valid
+                        text(r'base-search-card__title">(.*?)</h3>', block),
+                        text(r'base-search-card__subtitle">(.*?)</h4>', block),
+                        text(r'job-search-card__location">(.*?)</span>', block),
+                        f"https://www.linkedin.com/jobs/view/{m.group(1)}/", age_minutes(ago), loc["name"]))
+    return jobs, False
+
+
+def src_linkedin(cfg):
+    """LinkedIn rate-limits hard, so each run does a few searches and the rest rotate (cursors in state.json).
+    Egypt searches go FIRST every run, so Egypt jobs arrive quickly even when LinkedIn blocks the later ones.
+    With a 24h search window nothing is lost — a blocked search simply runs in a later run."""
+    state = cfg["_state"]
+    li = cfg["linkedin"]
+    pairs = [(loc, kw) for loc in li["locations"] for kw in cfg["keywords"]]
+    egypt = [p for p in pairs if "egypt" in p[0]["name"].lower()]
+    other = [p for p in pairs if p not in egypt]
+    groups = [("egypt", egypt, min(li.get("egypt_searches_per_run", 2), len(egypt))),
+              ("other", other, min(li.get("searches_per_run", 8) - li.get("egypt_searches_per_run", 2), len(other)))]
+    jobs, blocks, report = [], 0, []
+    for name, group, count in groups:
+        if not group or count <= 0:
+            continue
+        key = f"linkedin_cursor_{name}"
+        start = state.get(key, 0) % len(group)
+        done = 0
+        for i in range(count):
+            if blocks >= 2:
+                break  # LinkedIn is blocking this run; resume from here next run
+            loc, kw = group[(start + i) % len(group)]
+            found, blocked = linkedin_search(cfg, loc, kw)
+            if blocked:
+                blocks += 1
+                break  # keep this search for the next run
+            jobs += found
+            done += 1
+            time.sleep(6)  # gentle pace: fewer 429 "Too Many Requests"
+        state[key] = (start + done) % len(group)
+        report.append(f"{name} {done}/{count}")
+    print(f"linkedin: {', '.join(report)} searches done, blocked={blocks}")
+    if not jobs and blocks:
+        raise RuntimeError("LinkedIn rate-limited this run")
     return jobs
 
 
