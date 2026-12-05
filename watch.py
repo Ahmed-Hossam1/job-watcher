@@ -157,11 +157,12 @@ def src_linkedin(cfg):
     pairs = [(loc, kw) for loc in li["locations"] for kw in cfg["keywords"]]
     egypt = [p for p in pairs if "egypt" in p[0]["name"].lower()]
     other = [p for p in pairs if p not in egypt]
-    max_blocks = li.get("max_blocks_per_run", 4)
-    jobs, blocks, report = [], 0, []
+    max_blocks = li.get("max_blocks_per_group", 2)  # each group gets its own budget of 429s per run
+    jobs, total_blocks, report = [], 0, []
     for name, group in (("egypt", egypt), ("other", other)):
         if not group:
             continue
+        blocks = 0
         key = f"linkedin_cursor_{name}"
         start = state.get(key, 0) % len(group)
         done = tried = 0
@@ -178,9 +179,10 @@ def src_linkedin(cfg):
                 done += 1
             time.sleep(li.get("pause_seconds", 3))
         state[key] = (start + tried) % len(group)
+        total_blocks += blocks
         report.append(f"{name} {done}/{len(group)}")
-    print(f"linkedin: {', '.join(report)} searches done, blocked={blocks}")
-    if not jobs and blocks:
+    print(f"linkedin: {', '.join(report)} searches done, blocked={total_blocks}")
+    if not jobs and total_blocks:
         raise RateLimited("LinkedIn rate-limited every search this run")
     return jobs
 
@@ -212,7 +214,7 @@ def src_wwr(cfg):
             if re.search(rf"<{t}>(.*?)</{t}>", item, re.S) else ""
         title = tag("title")
         company, _, role = title.partition(": ")
-        link = tag("link") or tag("guid")
+        link = (tag("link") or tag("guid")).split("?")[0]  # drop utm_* so the same job keeps one id
         pub = None
         try:
             pub = datetime.strptime(tag("pubDate"), "%a, %d %b %Y %H:%M:%S %z")
