@@ -1,10 +1,11 @@
 """Job Watcher: collects new frontend jobs from several sources and sends them to Telegram.
 
 Sources (all public, read in the way each site allows):
-  - LinkedIn public (guest) job search — remote searches + Egypt on-site/hybrid
-  - Remotive API, Remote OK API, We Work Remotely RSS, Himalayas API, Jobicy API
+  - LinkedIn public (guest) job search — Egypt (on-site/hybrid/remote), Gulf (UAE, Saudi, Qatar), EU/worldwide remote
+  - Remote OK API, We Work Remotely RSS, Himalayas API, Jobicy API, Working Nomads API, Arbeitnow API
+  - Careers pages of chosen companies (Workable, Greenhouse, Lever, Ashby public job-board APIs)
   - Public Telegram channels (t.me/s/<channel> web preview)
-Jobs in Egypt (or open to Egypt) get a 🇪🇬 tag and are sent first. Jobs that clearly exclude candidates in Egypt
+Jobs in Egypt get 🇪🇬 and are sent first; Gulf 🌴 and visa-sponsorship 🛂 jobs come next. Jobs that clearly exclude candidates in Egypt
 (US citizens only, security clearance, "must reside in the US", ...) are dropped.
 
 Env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID. Without them it runs as a dry run and prints matches.
@@ -37,6 +38,13 @@ NOT_ELIGIBLE = re.compile(
     r"must (be )?(located|based|reside|residing|live|living) in (the )?(us\b|u\.s\.|usa|united states|uk\b|"
     r"united kingdom|canada)|only (open|available) to (candidates|residents|applicants) (in|of|residing|based)|"
     r"authori[sz]ed to work in the (us|u\.s\.|united states)", re.I)
+GULF = re.compile(r"united arab emirates|\buae\b|dubai|abu dhabi|sharjah|saudi|riyadh|jeddah|jiddah|dammam|khobar|"
+                  r"qatar|doha|kuwait|bahrain|manama|oman|muscat|الإمارات|دبي|السعودية|الرياض|جدة|قطر|الدوحة", re.I)
+VISA = re.compile(r"visa sponsor|sponsorship|sponsor(ed)? visa|relocation (package|support|assistance)|"
+                  r"relocate|تأشيرة", re.I)
+FRONTISH = re.compile(r"front[\s-]?end|frontend|react|next\.?js|javascript|typescript|\bui\b", re.I)
+# Senior titles are skipped, except "Mid-Senior" / "Mid/Senior".
+SENIOR_ONLY = re.compile(r"(?<!mid-)(?<!mid/)(?<!mid )\bsenior\b", re.I)
 # A Telegram post must look like a job ad, not an article or tip.
 JOB_POST = re.compile(r"hiring|we are looking|we're looking|looking for|vacanc|job opening|open position|"
                       r"\bposition\b|apply|\bcv\b|resume|join our team|internship|"
@@ -155,18 +163,22 @@ def src_linkedin(cfg):
     state = cfg["_state"]
     li = cfg["linkedin"]
     pairs = [(loc, kw) for loc in li["locations"] for kw in cfg["keywords"]]
-    egypt = [p for p in pairs if "egypt" in p[0]["name"].lower()]
-    other = [p for p in pairs if p not in egypt]
+    groups = {}
+    for p in pairs:
+        groups.setdefault(p[0].get("group", "other"), []).append(p)
+    per_run = li.get("group_searches_per_run", {})  # 0 / missing = the whole group every run
     max_blocks = li.get("max_blocks_per_group", 2)  # each group gets its own budget of 429s per run
     jobs, total_blocks, report = [], 0, []
-    for name, group in (("egypt", egypt), ("other", other)):
+    for name in ("egypt", "gulf", "other"):
+        group = groups.get(name, [])
         if not group:
             continue
+        cap = per_run.get(name) or len(group)
         blocks = 0
         key = f"linkedin_cursor_{name}"
         start = state.get(key, 0) % len(group)
         done = tried = 0
-        for i in range(len(group)):
+        for i in range(min(cap, len(group))):
             if blocks >= max_blocks:
                 break  # LinkedIn is throttling this run; continue from here in 15 minutes
             loc, kw = group[(start + i) % len(group)]
@@ -180,9 +192,10 @@ def src_linkedin(cfg):
             time.sleep(li.get("pause_seconds", 3))
         state[key] = (start + tried) % len(group)
         total_blocks += blocks
-        report.append(f"{name} {done}/{len(group)}")
+        report.append(f"{name} {done}/{min(cap, len(group))}")
     print(f"linkedin: {', '.join(report)} searches done, blocked={total_blocks}")
-    cfg["_linkedin_report"] = " · ".join(r.replace("egypt", "🇪🇬 Egypt").replace("other", "🌍 World") for r in report)
+    cfg["_linkedin_report"] = " · ".join(r.replace("egypt", "🇪🇬 Egypt").replace("gulf", "🇦🇪 Gulf")
+                                          .replace("other", "🌍 World") for r in report)
     if not jobs and total_blocks:
         raise RateLimited("LinkedIn rate-limited every search this run")
     return jobs
@@ -279,8 +292,72 @@ def src_telegram(cfg):
     return jobs
 
 
+def src_careers(cfg):
+    """Careers pages of chosen companies, through their public job-board APIs (Workable, Greenhouse, Lever, Ashby)."""
+    jobs, errors = [], []
+    for c in cfg.get("companies", []):
+        ats, slug, name = c["ats"], c["slug"], c["name"]
+        try:
+            if ats == "workable":
+                data = json.loads(get(f"https://apply.workable.com/api/v1/widget/accounts/{slug}"))
+                for j in data.get("jobs", []):
+                    loc = ", ".join(x for x in (j.get("city"), j.get("country")) if x) + (" (Remote)" if j.get("telecommuting") else "")
+                    jobs.append(job(f"{name} careers", f"workable:{slug}:{j['shortcode']}", j["title"], name, loc,
+                                    j.get("url") or j.get("shortlink", ""),
+                                    minutes_since(parse_iso(j.get("published_on") or j.get("created_at")))))
+            elif ats == "greenhouse":
+                data = json.loads(get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"))
+                for j in data.get("jobs", []):
+                    jobs.append(job(f"{name} careers", f"greenhouse:{slug}:{j['id']}", j["title"], name,
+                                    (j.get("location") or {}).get("name", ""), j["absolute_url"],
+                                    minutes_since(parse_iso(j.get("first_published") or j.get("updated_at")))))
+            elif ats == "lever":
+                data = json.loads(get(f"https://api.lever.co/v0/postings/{slug}?mode=json"))
+                for j in data:
+                    created = datetime.fromtimestamp(j["createdAt"] / 1000, timezone.utc) if j.get("createdAt") else None
+                    jobs.append(job(f"{name} careers", f"lever:{slug}:{j['id']}", j["text"], name,
+                                    (j.get("categories") or {}).get("location", ""), j["hostedUrl"],
+                                    minutes_since(created), j.get("descriptionPlain", "")[:3000]))
+            elif ats == "ashby":
+                data = json.loads(get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}"))
+                for j in data.get("jobs", []):
+                    jobs.append(job(f"{name} careers", f"ashby:{slug}:{j['id']}", j["title"], name,
+                                    j.get("location", "") + (" (Remote)" if j.get("isRemote") else ""), j["jobUrl"],
+                                    minutes_since(parse_iso(j.get("publishedAt"))), (j.get("descriptionPlain") or "")[:3000]))
+        except Exception as e:
+            errors.append(f"{name}: {e}")
+        time.sleep(2)
+    for e in errors:
+        print(f"! careers {e}")
+    if errors and not jobs:
+        raise RuntimeError("; ".join(errors))
+    return jobs
+
+
+def src_workingnomads(cfg):
+    data = json.loads(get("https://www.workingnomads.com/api/exposed_jobs/"))
+    return [job("Working Nomads", f"wn:{j['url']}", j.get("title", ""), j.get("company_name", ""),
+                j.get("location") or "Anywhere", j.get("url", ""), minutes_since(parse_iso(j.get("pub_date"))),
+                strip_tags(j.get("description", ""))[:3000])
+            for j in data if isinstance(j, dict) and j.get("url")]
+
+
+def src_arbeitnow(cfg):
+    data = json.loads(get("https://www.arbeitnow.com/api/job-board-api"))
+    out = []
+    for j in data.get("data", []):
+        if not j.get("remote"):
+            continue  # Arbeitnow is mostly on-site jobs in Germany; keep the remote ones only
+        created = datetime.fromtimestamp(int(j["created_at"]), timezone.utc) if j.get("created_at") else None
+        out.append(job("Arbeitnow", f"arbeitnow:{j['slug']}", j.get("title", ""), j.get("company_name", ""),
+                       (j.get("location") or "") + " (Remote)", j.get("url", ""), minutes_since(created),
+                       strip_tags(j.get("description", ""))[:3000]))
+    return out
+
+
 SOURCES = {"linkedin": src_linkedin, "remotive": src_remotive, "remoteok": src_remoteok, "wwr": src_wwr,
-           "himalayas": src_himalayas, "jobicy": src_jobicy, "telegram": src_telegram}
+           "himalayas": src_himalayas, "jobicy": src_jobicy, "telegram": src_telegram, "careers": src_careers,
+           "workingnomads": src_workingnomads, "arbeitnow": src_arbeitnow}
 
 
 # ----------------------------------------------------------------------------------------------- filters
@@ -288,21 +365,49 @@ def is_egypt(j):
     return bool(EGYPT.search(j["location"]) or (j["source"] == "LinkedIn" and "Egypt" in j["details"]))
 
 
+def is_gulf(j):
+    return bool(GULF.search(j["location"]) or (j["source"] == "LinkedIn" and "Gulf" in j["details"]))
+
+
+def has_visa(j):
+    return bool(VISA.search(f"{j['title']} {j['details']}"))
+
+
+def priority(j):
+    """0 = Egypt, 1 = visa sponsorship / Gulf, 2 = everything else."""
+    return 0 if is_egypt(j) else 1 if (has_visa(j) or is_gulf(j)) else 2
+
+
+def title_ok(title, must, exclude, backend_only):
+    if not must.search(title) or exclude.search(title) or SENIOR_ONLY.search(title):
+        return False
+    # "Backend"/"Java"/"PHP" titles are skipped unless they are clearly also frontend (e.g. "Full Stack (React)")
+    return not (backend_only.search(title) and not FRONTISH.search(title))
+
+
+def same_job_key(j):
+    """Same job posted on several sites (e.g. Himalayas + the company's careers page) -> one key."""
+    norm = lambda x: re.sub(r"[^a-z0-9]+", " ", x.lower()).strip()
+    return f"tc:{norm(j['company'])}|{norm(j['title'])}" if j["company"] else None
+
+
 def keep(j, cfg, must, exclude, seen):
-    if not j["id"] or j["id"] in seen or not j["title"]:
+    if not j["id"] or j["id"] in seen or not j["title"] or (same_job_key(j) and same_job_key(j) in seen):
         return False
     max_age = cfg["sources"].get(source_key(j), {}).get("max_age_hours", cfg["posted_within_hours"]) * 60
     if j["age"] > max_age:
         return False
     if j["source"].startswith("Telegram"):
         # channel posts: the frontend words can be anywhere in the post; seniority check on the first line
-        if not must.search(j["details"]) or not JOB_POST.search(j["details"]) or exclude.search(j["title"]):
+        if not must.search(j["details"]) or not JOB_POST.search(j["details"]) or exclude.search(j["title"]) \
+                or SENIOR_ONLY.search(j["title"]):
             return False
-    elif not must.search(j["title"]) or exclude.search(j["title"]):
+    elif not title_ok(j["title"], must, exclude, cfg["_backend_only"]):
         return False
     if NOT_ELIGIBLE.search(f"{j['location']} {j['details']}"):
         return False
-    if j["source"] != "LinkedIn" and not j["source"].startswith("Telegram") and not is_egypt(j):
+    remote_board = source_key(j) in ("himalayas", "jobicy", "wwr", "remoteok", "remotive", "workingnomads", "arbeitnow")
+    if remote_board and not is_egypt(j):
         if j["location"] and not OPEN_REGION.search(j["location"]):
             return False  # remote job limited to a region that does not include Egypt
     return True
@@ -310,11 +415,15 @@ def keep(j, cfg, must, exclude, seen):
 
 def source_key(j):
     s = j["source"].lower()
-    return {"we work remotely": "wwr", "remote ok": "remoteok"}.get(s, "telegram" if s.startswith("telegram") else s)
+    if s.startswith("telegram"):
+        return "telegram"
+    if s.endswith(" careers"):
+        return "careers"
+    return {"we work remotely": "wwr", "remote ok": "remoteok", "working nomads": "workingnomads"}.get(s, s)
 
 
 def job_message(j):
-    flag = "🇪🇬 " if is_egypt(j) else ""
+    flag = ("🇪🇬 " if is_egypt(j) else "🌴 " if is_gulf(j) else "") + ("🛂 " if has_visa(j) else "")
     where = j["location"] + (f" · {j['details']}" if j["source"] == "LinkedIn" else "")
     ago = ago_text(j["age"])
     lines = [f"{flag}🆕 <b>{html.escape(j['title'])}</b>"]
@@ -374,6 +483,7 @@ def main():
     only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)
     must = re.compile(cfg["title_must_match"], re.I)
     exclude = re.compile(cfg["title_exclude"], re.I)
+    cfg["_backend_only"] = re.compile(cfg.get("title_backend_only", r"(?!x)x"), re.I)
 
     cfg["_state"] = state
     collected, failed, ran = [], [], []
@@ -399,12 +509,16 @@ def main():
 
     found, ids = [], set()
     for j in collected:
-        if j["id"] not in ids and keep(j, cfg, must, exclude, seen):
+        key = same_job_key(j)
+        if j["id"] not in ids and (not key or key not in ids) and keep(j, cfg, must, exclude, seen):
             ids.add(j["id"])
+            if key:
+                ids.add(key)
             found.append(j)
 
-    # Egypt first, then newest; keep max_messages_per_run, then send oldest -> newest (newest = last message).
-    found.sort(key=lambda j: (not is_egypt(j), j["age"]))
+    # Egypt first, then visa/Gulf, then the rest — newest first inside each; keep max_messages_per_run,
+    # then send oldest -> newest (newest = last message).
+    found.sort(key=lambda j: (priority(j), j["age"]))
     batch = sorted(found[:cfg["max_messages_per_run"]], key=lambda j: -j["age"])
     sent, telegram_failed = 0, 0
     for j in batch:
@@ -416,6 +530,8 @@ def main():
                 continue
             sent += 1
         seen[j["id"]] = NOW.date().isoformat()
+        if same_job_key(j):
+            seen[same_job_key(j)] = NOW.date().isoformat()
 
     # Status after EVERY run (silent, no sound), so it is easy to see how often the bot runs and what it found.
     if not dry:

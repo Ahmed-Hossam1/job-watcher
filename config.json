@@ -1,34 +1,180 @@
 {
-  "keywords": ["Frontend Developer", "Frontend Engineer", "React Developer", "Next.js Developer", "UI Developer"],
-  "api_queries": ["frontend", "react"],
-  "remoteok_tags": ["react", "javascript"],
+  "keywords": [
+    "Frontend Developer",
+    "Frontend Engineer",
+    "React Developer",
+    "Next.js Developer",
+    "UI Developer",
+    "Front End Developer",
+    "JavaScript Developer"
+  ],
+  "api_queries": [
+    "frontend",
+    "react"
+  ],
+  "remoteok_tags": [
+    "react",
+    "javascript"
+  ],
   "posted_within_hours": 24,
-
   "linkedin": {
-    "experience_levels": ["2", "3", "4"],
+    "experience_levels": [
+      "1",
+      "2",
+      "3",
+      "4"
+    ],
     "pause_seconds": 3,
     "max_blocks_per_group": 2,
     "locations": [
-      { "name": "Egypt (On-site/Hybrid)", "geoId": "106155005", "work_types": "1,3" },
-      { "name": "Egypt (Remote)", "geoId": "106155005", "work_types": "2" },
-      { "name": "European Union (Remote)", "geoId": "91000000", "work_types": "2" },
-      { "name": "Worldwide (Remote)", "geoId": "92000000", "work_types": "2" }
-    ]
+      {
+        "name": "Egypt (On-site/Hybrid)",
+        "geoId": "106155005",
+        "work_types": "1,3",
+        "group": "egypt"
+      },
+      {
+        "name": "Egypt (Remote)",
+        "geoId": "106155005",
+        "work_types": "2",
+        "group": "egypt"
+      },
+      {
+        "name": "Gulf · UAE",
+        "geoId": "104305776",
+        "work_types": "1,2,3",
+        "group": "gulf"
+      },
+      {
+        "name": "Gulf · Saudi Arabia",
+        "geoId": "100459316",
+        "work_types": "1,2,3",
+        "group": "gulf"
+      },
+      {
+        "name": "Gulf · Qatar",
+        "geoId": "104170880",
+        "work_types": "1,2,3",
+        "group": "gulf"
+      },
+      {
+        "name": "European Union (Remote)",
+        "geoId": "91000000",
+        "work_types": "2",
+        "group": "other"
+      },
+      {
+        "name": "Worldwide (Remote)",
+        "geoId": "92000000",
+        "work_types": "2",
+        "group": "other"
+      }
+    ],
+    "group_searches_per_run": {
+      "egypt": 0,
+      "gulf": 7,
+      "other": 7
+    }
   },
-
   "sources": {
-    "linkedin":  { "enabled": true },
-    "telegram":  { "enabled": true, "every_minutes": 30, "max_age_hours": 24 },
-    "himalayas": { "enabled": true, "every_minutes": 30, "max_age_hours": 12 },
-    "jobicy":    { "enabled": true, "every_minutes": 30, "max_age_hours": 12 },
-    "wwr":       { "enabled": true, "every_minutes": 30, "max_age_hours": 12 },
-    "remoteok":  { "enabled": true, "every_minutes": 30, "max_age_hours": 12 },
-    "remotive":  { "enabled": false, "every_minutes": 360, "max_age_hours": 72 }
+    "linkedin": {
+      "enabled": true
+    },
+    "telegram": {
+      "enabled": true,
+      "every_minutes": 30,
+      "max_age_hours": 24
+    },
+    "himalayas": {
+      "enabled": true,
+      "every_minutes": 30,
+      "max_age_hours": 12
+    },
+    "jobicy": {
+      "enabled": true,
+      "every_minutes": 30,
+      "max_age_hours": 12
+    },
+    "wwr": {
+      "enabled": true,
+      "every_minutes": 30,
+      "max_age_hours": 12
+    },
+    "remoteok": {
+      "enabled": true,
+      "every_minutes": 30,
+      "max_age_hours": 12
+    },
+    "remotive": {
+      "enabled": false,
+      "every_minutes": 360,
+      "max_age_hours": 72
+    },
+    "careers": {
+      "enabled": true,
+      "every_minutes": 120,
+      "max_age_hours": 168
+    },
+    "workingnomads": {
+      "enabled": true,
+      "every_minutes": 60,
+      "max_age_hours": 24
+    },
+    "arbeitnow": {
+      "enabled": true,
+      "every_minutes": 60,
+      "max_age_hours": 24
+    }
   },
-  "telegram_channels": ["the_developer_guide", "cs_internships"],
-
-  "title_must_match": "front[\\s-]?end|frontend|react|next\\.?js|\\bui\\b.*(developer|engineer)|javascript|typescript|web developer",
-  "title_exclude": "\\b(senior|sr\\.?|lead|principal|staff|head|manager|architect|director)\\b|angular|vue|back[\\s-]?end|\\bjava\\b|\\.net|\\bphp\\b|laravel|wordpress|react native|mobile",
+  "companies": [
+    {
+      "name": "Robusta",
+      "ats": "workable",
+      "slug": "robusta"
+    },
+    {
+      "name": "Integrant",
+      "ats": "workable",
+      "slug": "integrant"
+    },
+    {
+      "name": "FlapKap",
+      "ats": "workable",
+      "slug": "flapkap"
+    },
+    {
+      "name": "Thndr",
+      "ats": "ashby",
+      "slug": "thndr"
+    },
+    {
+      "name": "Careem",
+      "ats": "greenhouse",
+      "slug": "careem"
+    },
+    {
+      "name": "Tamara",
+      "ats": "greenhouse",
+      "slug": "tamara"
+    },
+    {
+      "name": "Hala",
+      "ats": "greenhouse",
+      "slug": "hala"
+    },
+    {
+      "name": "Incorta",
+      "ats": "lever",
+      "slug": "incorta"
+    }
+  ],
+  "telegram_channels": [
+    "the_developer_guide",
+    "cs_internships"
+  ],
+  "title_must_match": "front[\\s-]?end|frontend|react|next\\.?js|\\bui\\b.*(developer|engineer|intern)|javascript|typescript|web developer",
+  "title_exclude": "\\b(sr\\.?|lead|principal|staff|head|manager|architect|director)\\b|angular|vue|wordpress|react native|mobile",
+  "title_backend_only": "back[\\s-]?end|\\bjava\\b|\\.net|\\bphp\\b|laravel",
   "max_messages_per_run": 20,
   "keep_seen_days": 21
 }
