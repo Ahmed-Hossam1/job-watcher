@@ -182,6 +182,7 @@ def src_linkedin(cfg):
         total_blocks += blocks
         report.append(f"{name} {done}/{len(group)}")
     print(f"linkedin: {', '.join(report)} searches done, blocked={total_blocks}")
+    cfg["_linkedin_report"] = " · ".join(r.replace("egypt", "🇪🇬 Egypt").replace("other", "🌍 World") for r in report)
     if not jobs and total_blocks:
         raise RateLimited("LinkedIn rate-limited every search this run")
     return jobs
@@ -326,10 +327,12 @@ def job_message(j):
     return "\n".join(lines)
 
 
-def send_telegram(token, chat_id, msg):
-    """Send one HTML message; returns True on success and logs Telegram's reason on failure."""
+def send_telegram(token, chat_id, msg, silent=False):
+    """Send one HTML message; returns True on success and logs Telegram's reason on failure.
+    silent=True delivers it without a sound/vibration (used for the per-run status message)."""
     data = urllib.parse.urlencode({"chat_id": chat_id.strip(), "text": msg, "parse_mode": "HTML",
-                                   "disable_web_page_preview": "true"}).encode()
+                                   "disable_web_page_preview": "true",
+                                   "disable_notification": "true" if silent else "false"}).encode()
     try:
         urllib.request.urlopen(f"https://api.telegram.org/bot{token.strip()}/sendMessage", data=data, timeout=30)
         return True
@@ -338,6 +341,27 @@ def send_telegram(token, chat_id, msg):
     except Exception as e:
         print(f"! telegram: {e}")
     return False
+
+
+def status_message(cfg, ran, failed, found, sent):
+    try:
+        from zoneinfo import ZoneInfo
+        local = NOW.astimezone(ZoneInfo("Africa/Cairo"))
+    except Exception:
+        local = NOW + timedelta(hours=2)
+    run_no = os.getenv("GITHUB_RUN_NUMBER", "")
+    lines = [f"🤖 <b>Job Watcher ran</b>{f' #{run_no}' if run_no else ''} · {local:%H:%M} (Cairo)"]
+    if cfg.get("_linkedin_report"):
+        lines.append(f"🔎 LinkedIn: {cfg['_linkedin_report']}")
+    others = [r for r in ran if not r.startswith("linkedin")]
+    if others:
+        lines.append("📡 " + ", ".join(others))
+    if failed:
+        lines.append("⚠️ Failed: " + ", ".join(failed))
+    egypt = sum(1 for j in found if is_egypt(j))
+    lines.append(f"✅ New jobs: {len(found)} (sent {sent}" + (f", 🇪🇬 {egypt}" if egypt else "") + ")"
+                 if found else "😴 No new jobs this run")
+    return "\n".join(lines)
 
 
 # ----------------------------------------------------------------------------------------------- main
@@ -393,10 +417,9 @@ def main():
             sent += 1
         seen[j["id"]] = NOW.date().isoformat()
 
-    if not dry and os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch":
-        status = (f"✅ Job Watcher is working\nSources run: {', '.join(ran) or 'none'}\n"
-                  f"New matching jobs: {len(found)} (sent {sent})\nFailed sources: {', '.join(failed) or 'none'}")
-        if not send_telegram(token, chat_id, status):
+    # Status after EVERY run (silent, no sound), so it is easy to see how often the bot runs and what it found.
+    if not dry:
+        if not send_telegram(token, chat_id, status_message(cfg, ran, failed, found, sent), silent=True):
             telegram_failed += 1
 
     cutoff = (NOW - timedelta(days=cfg["keep_seen_days"])).date().isoformat()
