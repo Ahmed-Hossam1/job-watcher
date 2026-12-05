@@ -4,8 +4,9 @@ Every ~15 minutes (GitHub Actions + cron-job.org) it collects new frontend jobs 
 
 Sources (each read the way the site allows — public APIs, RSS or public pages):
 - LinkedIn public job search: Egypt on-site/hybrid, Egypt remote, EU remote, worldwide remote. LinkedIn rate-limits
-  hard, so LinkedIn runs once an hour with 10 searches (the first 4 always for Egypt) and the rest rotate.
-- Remotive API (max every 6h, as Remotive asks), Remote OK API, We Work Remotely RSS, Himalayas API
+  hard, so every run (every 15 min) does all 20 searches, Egypt first, skipping any search that gets a 429
+  and stopping after a few 429s; skipped searches run again 15 minutes later.
+- Remotive API (disabled: its jobs are always ≥24h old), Remote OK API, We Work Remotely RSS, Himalayas API
   (only jobs open to Egypt), Jobicy API (anywhere + EMEA) — every source is linked and credited in each message
 - Public Telegram channels: see `telegram_channels` in `config.json`
 

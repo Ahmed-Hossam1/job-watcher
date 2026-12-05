@@ -6,8 +6,8 @@
 
   "linkedin": {
     "experience_levels": ["2", "3", "4"],
-    "searches_per_run": 10,
-    "egypt_searches_per_run": 4,
+    "pause_seconds": 3,
+    "max_blocks_per_run": 4,
     "locations": [
       { "name": "Egypt (On-site/Hybrid)", "geoId": "106155005", "work_types": "1,3" },
       { "name": "Egypt (Remote)", "geoId": "106155005", "work_types": "2" },
@@ -17,13 +17,13 @@
   },
 
   "sources": {
-    "linkedin":  { "enabled": true, "every_minutes": 55 },
-    "telegram":  { "enabled": true, "every_minutes": 30, "max_age_hours": 48 },
-    "himalayas": { "enabled": true, "every_minutes": 60 },
-    "jobicy":    { "enabled": true, "every_minutes": 60 },
-    "wwr":       { "enabled": true, "every_minutes": 60 },
-    "remoteok":  { "enabled": true, "every_minutes": 60 },
-    "remotive":  { "enabled": true, "every_minutes": 360, "max_age_hours": 72 }
+    "linkedin":  { "enabled": true },
+    "telegram":  { "enabled": true, "every_minutes": 30, "max_age_hours": 24 },
+    "himalayas": { "enabled": true, "every_minutes": 30, "max_age_hours": 12 },
+    "jobicy":    { "enabled": true, "every_minutes": 30, "max_age_hours": 12 },
+    "wwr":       { "enabled": true, "every_minutes": 30, "max_age_hours": 12 },
+    "remoteok":  { "enabled": true, "every_minutes": 30, "max_age_hours": 12 },
+    "remotive":  { "enabled": false, "every_minutes": 360, "max_age_hours": 72 }
   },
   "telegram_channels": ["the_developer_guide", "cs_internships"],
 

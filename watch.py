@@ -126,22 +126,14 @@ def linkedin_search(cfg, loc, kw):
     params = {"keywords": kw, "geoId": loc["geoId"], "f_TPR": f"r{cfg['posted_within_hours'] * 3600}",
               "f_E": ",".join(cfg["linkedin"]["experience_levels"]), "sortBy": "DD", "start": 0,
               "f_WT": loc.get("work_types", "2")}
-    page = None
-    for attempt in range(2):  # on 429 wait 30s and try the same search once more
-        try:
-            page = get(LINKEDIN_SEARCH + urllib.parse.urlencode(params), ua=UA)
-            break
-        except urllib.error.HTTPError as e:
-            print(f"! linkedin {loc['name']} / {kw}: {e}")
-            if e.code != 429:
-                return [], False
-            if attempt == 0:
-                time.sleep(30)
-        except Exception as e:  # network error: skip this search
-            print(f"! linkedin {loc['name']} / {kw}: {e}")
-            return [], False
-    if page is None:
-        return [], True
+    try:
+        page = get(LINKEDIN_SEARCH + urllib.parse.urlencode(params), ua=UA)
+    except urllib.error.HTTPError as e:
+        print(f"! linkedin {loc['name']} / {kw}: {e}")
+        return [], e.code == 429
+    except Exception as e:  # network error: skip this search
+        print(f"! linkedin {loc['name']} / {kw}: {e}")
+        return [], False
     jobs = []
     for block in page.split("<li")[1:]:
         m = re.search(r"jobPosting:(\d+)", block)
@@ -157,36 +149,36 @@ def linkedin_search(cfg, loc, kw):
 
 
 def src_linkedin(cfg):
-    """LinkedIn rate-limits hard, so each run does a few searches and the rest rotate (cursors in state.json).
-    Egypt searches go FIRST every run, so Egypt jobs arrive quickly even when LinkedIn blocks the later ones.
-    With a 24h search window nothing is lost — a blocked search simply runs in a later run."""
+    """Every run (every 15 min): all Egypt searches first, then the rest, so new jobs arrive within ~15 minutes.
+    A rate-limited (429) search is skipped and simply runs again 15 minutes later; after a few 429s in one run
+    we stop early to be gentle. The cursor makes the next run start where this one stopped."""
     state = cfg["_state"]
     li = cfg["linkedin"]
     pairs = [(loc, kw) for loc in li["locations"] for kw in cfg["keywords"]]
     egypt = [p for p in pairs if "egypt" in p[0]["name"].lower()]
     other = [p for p in pairs if p not in egypt]
-    groups = [("egypt", egypt, min(li.get("egypt_searches_per_run", 2), len(egypt))),
-              ("other", other, min(li.get("searches_per_run", 8) - li.get("egypt_searches_per_run", 2), len(other)))]
+    max_blocks = li.get("max_blocks_per_run", 4)
     jobs, blocks, report = [], 0, []
-    for name, group, count in groups:
-        if not group or count <= 0:
+    for name, group in (("egypt", egypt), ("other", other)):
+        if not group:
             continue
         key = f"linkedin_cursor_{name}"
         start = state.get(key, 0) % len(group)
-        done = 0
-        for i in range(count):
-            if blocks >= 2:
-                break  # LinkedIn is blocking this run; resume from here next run
+        done = tried = 0
+        for i in range(len(group)):
+            if blocks >= max_blocks:
+                break  # LinkedIn is throttling this run; continue from here in 15 minutes
             loc, kw = group[(start + i) % len(group)]
             found, blocked = linkedin_search(cfg, loc, kw)
+            tried += 1
             if blocked:
                 blocks += 1
-                break  # keep this search for the next run
-            jobs += found
-            done += 1
-            time.sleep(6)  # gentle pace: fewer 429 "Too Many Requests"
-        state[key] = (start + done) % len(group)
-        report.append(f"{name} {done}/{count}")
+            else:
+                jobs += found
+                done += 1
+            time.sleep(li.get("pause_seconds", 3))
+        state[key] = (start + tried) % len(group)
+        report.append(f"{name} {done}/{len(group)}")
     print(f"linkedin: {', '.join(report)} searches done, blocked={blocks}")
     if not jobs and blocks:
         raise RateLimited("LinkedIn rate-limited every search this run")
