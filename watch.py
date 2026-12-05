@@ -43,8 +43,8 @@ GULF = re.compile(r"united arab emirates|\buae\b|dubai|abu dhabi|sharjah|saudi|r
 VISA = re.compile(r"visa sponsor|sponsorship|sponsor(ed)? visa|relocation (package|support|assistance)|"
                   r"relocate|تأشيرة", re.I)
 FRONTISH = re.compile(r"front[\s-]?end|frontend|react|next\.?js|javascript|typescript|\bui\b", re.I)
-# Senior titles are skipped, except "Mid-Senior" / "Mid/Senior".
-SENIOR_ONLY = re.compile(r"(?<!mid-)(?<!mid/)(?<!mid )\bsenior\b", re.I)
+# Junior / mid only: any "Senior" title is skipped (including "Mid-Senior").
+SENIOR_ONLY = re.compile(r"\bsenior\b|\bsnr\b|\b(iii|iv)\b", re.I)
 # A Telegram post must look like a job ad, not an article or tip.
 JOB_POST = re.compile(r"hiring|we are looking|we're looking|looking for|vacanc|job opening|open position|"
                       r"\bposition\b|apply|\bcv\b|resume|join our team|internship|"

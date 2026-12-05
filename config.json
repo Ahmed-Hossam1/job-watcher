@@ -173,7 +173,7 @@
     "cs_internships"
   ],
   "title_must_match": "front[\\s-]?end|frontend|react|next\\.?js|\\bui\\b.*(developer|engineer|intern)|javascript|typescript|web developer",
-  "title_exclude": "\\b(sr\\.?|lead|principal|staff|head|manager|architect|director)\\b|angular|vue|wordpress|react native|mobile",
+  "title_exclude": "\\b(sr\\.?|lead|principal|staff|head|manager|architect|director|expert)\\b|full[\\s-]?stack|angular|vue|wordpress|react native|mobile",
   "title_backend_only": "back[\\s-]?end|\\bjava\\b|\\.net|\\bphp\\b|laravel",
   "max_messages_per_run": 20,
   "keep_seen_days": 21

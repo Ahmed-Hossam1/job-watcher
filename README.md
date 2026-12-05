@@ -13,8 +13,8 @@ Sources (each read the way the site allows — public APIs, RSS or public pages)
 - Public Telegram channels: see `telegram_channels`.
 
 Order: 🇪🇬 Egypt first, then 🌴 Gulf / 🛂 visa sponsorship, then the rest. Dropped: jobs that exclude people in
-Egypt (US citizens only, clearance, "must reside in …"), Senior/Lead titles (Mid-Senior is kept), backend-only titles
-(Full Stack with React/frontend is kept). The same job on two sites is sent once. Not included: Wuzzuf, Indeed, Bayt —
+Egypt (US citizens only, clearance, "must reside in …"), any Senior/Lead/III title (junior and mid only), backend-only titles
+(Full Stack is dropped too). The same job on two sites is sent once. Not included: Wuzzuf, Indeed, Bayt —
 they block automated access; use their e-mail job alerts instead.
 
 - `config.json` — keywords, locations, experience levels, title include/exclude rules.
